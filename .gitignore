@@ -1,0 +1,33 @@
+# Local builds, backups and test output
+*.exe
+*.dll
+*.pdb
+*.bak
+*.tmp
+*.log
+*.lnk
+*.zip
+bin/
+obj/
+__pycache__/
+*.py[cod]
+
+# Local editor settings and user data
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+.codex/
+auth.json
+data.json
+data.json.*
+
+# Other locally generated screenshots
+/*.png
+!/preview.png
+!/focus.png
+!/night-settings.png
+!/plan-preview.png
