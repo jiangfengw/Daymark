@@ -10,6 +10,7 @@ try {
         '/r:System.Windows.Forms.dll','/r:System.Runtime.Serialization.dll','/r:System.Web.Extensions.dll',
         "/r:$fx\WPF\WindowsBase.dll","/r:$fx\WPF\PresentationCore.dll","/r:$fx\WPF\PresentationFramework.dll",
         '/resource:View.xaml,View.xaml','/resource:Daymark.ico,Daymark.ico','/win32icon:Daymark.ico',
+        '/resource:LICENSE,LICENSE','AssemblyInfo.cs',
         'App.cs','Landscape.cs','Planner.cs','Editor.cs','Quota.cs','Store.cs','StartupLink.cs',
         'Appearance.cs','Scenes.cs','Coast.cs','City.cs','QuotaPanel.cs','Focus.cs','FocusView.cs','AiPlanner.cs','PlanView.cs'
     )

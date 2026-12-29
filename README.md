@@ -2,6 +2,8 @@
 
 日序是一个 Windows 桌面小窗，提供时钟、备忘、日程、专注计时、AI 规划和 Codex 额度提醒。日程和专注记录保存在本机。
 
+**[下载 Windows 版](https://github.com/jiangfengw/Daymark/releases/latest)** · 免安装 · 64 位 Windows · .NET Framework 4.8
+
 | 日程 | 专注 | AI 规划 | 外观与启动 |
 | --- | --- | --- | --- |
 | ![日程与额度](preview.png) | ![专注计时与统计](focus.png) | ![计划预览](plan-preview.png) | ![深色主题与设置](night-settings.png) |
@@ -10,7 +12,11 @@
 
 ## 快速开始
 
-在安装了 .NET Framework 4.8 的 64 位 Windows 上，将仓库克隆或解压到本地，在项目根目录打开 PowerShell，运行以下命令。
+在 [Releases](https://github.com/jiangfengw/Daymark/releases/latest) 下载文件名以 `Windows.zip` 结尾的压缩包，解压到固定目录，双击 `Daymark.exe`。也可以直接下载单文件 `Daymark.exe`。选择 `Source code` 下载的是源码，需要自行编译。
+
+已有旧版时，先保存草稿，点窗口右上角的 × 退出日序，再用新版替换原位置的 `Daymark.exe`。这样可以继续使用原来的登录启动快捷方式。
+
+如果想从源码构建，将仓库克隆或解压到本地，在项目根目录打开 PowerShell，运行以下命令。
 
 ~~~powershell
 .\build.ps1
