@@ -40,8 +40,12 @@ namespace Daymark
                 data.Pinned = true;
                 data.Left = -240.25;
                 data.Top = 501.5;
+                data.PendingResetUtcTicks = DateTime.UtcNow.AddHours(1).Ticks;
+                data.HandledResetUtcTicks = DateTime.UtcNow.AddHours(-4).Ticks;
                 store.Save(data);
                 var loaded = new Store(dir).Load();
+                Check(loaded.PendingResetUtcTicks==data.PendingResetUtcTicks &&
+                      loaded.HandledResetUtcTicks==data.HandledResetUtcTicks,"reset schedule survives restart");
                 Check(loaded.Pinned && loaded.Left == data.Left && loaded.Top == data.Top && loaded.Items.Count == 2 &&
                       loaded.Items[0].Text == note.Text && loaded.Items[0].Day == "" && loaded.Items[0].Id == note.Id &&
                       loaded.Items[1].Id != note.Id && loaded.Items[1].Day == plan.Day && loaded.Items[1].Start == plan.Start &&

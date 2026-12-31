@@ -59,6 +59,14 @@ namespace Daymark
             Add("10:00","11:00","书店取书",false,3);
             data.Items.Add(new Entry { Text="下班路上买咖啡豆"});
             data.Items.Add(new Entry { Text="周末徒步路线\r\n查一下沿途的补给点和返程车次"});
+            data.PendingResetUtcTicks=now.ToUniversalTime().AddSeconds(2).Ticks;
+            DrawQuotas();
+            Check(resetLabel.Text=="00:00:02 后重置","cached deadline");
+            now=now.AddSeconds(1);
+            TickQuota();
+            Check(resetLabel.Text=="00:00:01 后重置","live countdown");
+            now=now.AddSeconds(-1);
+            data.PendingResetUtcTicks=0;
             checkedAt=now;
             quotas=new List<QuotaWindow> {
                 new QuotaWindow { Minutes=300,Remaining=72,Reset=now.Date.AddHours(13).AddMinutes(30) },
@@ -148,6 +156,7 @@ namespace Daymark
             Check(FocusSummary().Contains("23:40") && Get<Grid>("FocusPage").ActualHeight>=310,"focus timer running");
             ToggleFold(); Render("mini-focus"); ToggleFold();
             ControlFocus(null);
+            Check(FocusSummary()=="暂停  23:40","paused timer stays accessible");
             Check(store.Load().Focus.ElapsedTicks==TimeSpan.FromSeconds(80).Ticks,"pause saves focus");
             ToggleOptions(); PreviewPalette(2,true); SaveOptions();
             quotas[0].Remaining=13;

@@ -12,6 +12,30 @@ namespace Daymark
             if (!condition) throw new Exception(message);
         }
 
+        static void Resets()
+        {
+            var t=new DateTime(2026,1,1,12,0,0,DateTimeKind.Utc);
+            var s=new State();
+            var q=new QuotaWindow { Minutes=300,Reset=t.ToLocalTime() };
+            var windows=new List<QuotaWindow>{new QuotaWindow { Minutes=10080,Reset=t.ToLocalTime() }};
+            Check(!FiveHourReset.Observe(s,windows,t.AddHours(-1)),"weekly ignored");
+            windows.Add(q);
+            Check(!FiveHourReset.Observe(s,windows,t),"expired snapshot");
+            Check(FiveHourReset.Observe(s,windows,t.AddHours(-1)),"arm");
+            Check(!FiveHourReset.Consume(s,t.AddTicks(-1)),"never early");
+            Check(FiveHourReset.Countdown(TimeSpan.FromTicks(1))=="00:00:01 后重置","round up");
+            Check(FiveHourReset.Consume(s,t) && !FiveHourReset.Consume(s,t),"once");
+            Check(!FiveHourReset.Observe(s,windows,t.AddMinutes(-1)),"clock rollback");
+            q.Reset=t.AddHours(1).ToLocalTime();
+            FiveHourReset.Observe(s,windows,t);
+            q.Reset=t.AddHours(5).ToLocalTime();
+            FiveHourReset.Observe(s,windows,t);
+            Check(!FiveHourReset.Consume(s,t.AddHours(1)),"replacement");
+            Check(!FiveHourReset.Consume(s,t.AddHours(5).AddSeconds(61)) && s.PendingResetUtcTicks==0,"stale wake");
+            q.Reset=null;
+            Check(!FiveHourReset.Observe(s,windows,t),"missing reset");
+        }
+
         static void Polls()
         {
             var t=new DateTime(2026,1,1,12,0,0,DateTimeKind.Utc);
@@ -108,6 +132,7 @@ namespace Daymark
                 Thread.Sleep(30000);
                 return;
             }
+            Resets();
             Polls();
             Warnings();
             Cancel();

@@ -30,7 +30,8 @@ namespace Daymark
 
         string FocusSummary()
         {
-            if(focusTimer==null || !focusTimer.Running) return "";
+            if(focusTimer==null || !focusTimer.InProgress) return "";
+            if(!focusTimer.Running) return "暂停  "+focusTimer.TimeLeft;
             return (data.Focus.Mode==FocusMode.Work?"专注  ":"休息  ")+focusTimer.TimeLeft;
         }
 
@@ -61,6 +62,7 @@ namespace Daymark
         void FocusFinished(FocusEvent result)
         {
             SaveFocus(false);
+            UpdateFocusPill();
             DrawFocus();
             if(result==FocusEvent.WorkFinished)
                 Notify("专注完成","本轮已记录。休息 "+focusTimer.Minutes+" 分钟，放松一下吧。");

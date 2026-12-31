@@ -34,6 +34,8 @@ namespace Daymark
         [DataMember] public double? Top { get; set; }
         [DataMember] public FocusData Focus { get; set; }
         [DataMember] public int? QuotaMinutes { get; set; }
+        [DataMember] public long PendingResetUtcTicks { get; set; }
+        [DataMember] public long HandledResetUtcTicks { get; set; }
         [DataMember] public int? LowThreshold { get; set; }
         [DataMember] public int Theme { get; set; }
         [DataMember] public bool Dark { get; set; }

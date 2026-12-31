@@ -76,6 +76,38 @@ namespace Daymark
         }
     }
 
+    internal static class FiveHourReset
+    {
+        internal static string Countdown(TimeSpan left)
+        {
+            if(left.Ticks<=0) return "已到期，请刷新";
+            int seconds=(int)Math.Ceiling(left.TotalSeconds);
+            return String.Format("{0:00}:{1:00}:{2:00} 后重置",seconds/3600,seconds/60%60,seconds%60);
+        }
+
+        // Only arm a future server timestamp. An expired snapshot never starts a timer.
+        internal static bool Observe(State state,List<QuotaWindow> windows,DateTime utc)
+        {
+            var q=windows.FirstOrDefault(w=>w.Minutes==300 && w.Reset.HasValue);
+            long next=q==null ? 0 : q.Reset.Value.ToUniversalTime().Ticks;
+            if(next<=utc.Ticks || next<=state.HandledResetUtcTicks ||
+                next-utc.Ticks>5*TimeSpan.TicksPerHour) next=0;
+            if(state.PendingResetUtcTicks==next) return false;
+            state.PendingResetUtcTicks=next;
+            return true;
+        }
+
+        internal static bool Consume(State state,DateTime utc)
+        {
+            long due=state.PendingResetUtcTicks;
+            if(due<=0 || due>utc.Ticks) return false;
+            state.PendingResetUtcTicks=0;
+            if(due<=state.HandledResetUtcTicks) return false;
+            state.HandledResetUtcTicks=due;
+            return utc.Ticks-due<=TimeSpan.TicksPerMinute;
+        }
+    }
+
     internal sealed partial class Desk
     {
         List<QuotaWindow> quotas;
@@ -83,6 +115,16 @@ namespace Daymark
         readonly QuotaCycle quotaCycle=new QuotaCycle();
         readonly CancellationTokenSource quotaStop=new CancellationTokenSource();
         string quotaError;
+        TextBlock resetLabel;
+        DateTime resetUtc;
+        bool monitoring;
+        DateTime lastQuotaTick;
+
+        void SaveReset()
+        {
+            try { store.Save(data); }
+            catch(Exception) { Notify("额度提醒未保存","重启后可能丢失提醒，请检查本地存储。"); }
+        }
 
         void ConfigureQuota()
         {
@@ -91,12 +133,37 @@ namespace Daymark
         }
         void StartQuota()
         {
+            monitoring=true;
             quotaCycle.Start();
             TickQuota();
         }
+        void FinishReset(DateTime utc)
+        {
+            bool remind=FiveHourReset.Consume(data,utc);
+            SaveReset();
+            if(remind) Notify("日序 · Codex 五小时额度","已到预计重置时间。可按需使用 Codex 开启下一周期。");
+        }
         void TickQuota()
         {
-            if (quotaCycle.Due<=DateTime.UtcNow) ReloadQuota(false);
+            var utc=now.ToUniversalTime();
+            if(resetLabel!=null) resetLabel.Text=FiveHourReset.Countdown(resetUtc-utc);
+            if(!monitoring) return;
+            bool jumped=lastQuotaTick!=default(DateTime) && (utc<lastQuotaTick || (utc-lastQuotaTick).TotalSeconds>15);
+            lastQuotaTick=utc;
+            bool expired=data.PendingResetUtcTicks>0 && data.PendingResetUtcTicks<=utc.Ticks;
+            // On wake or restart, first check whether the user already began a new cycle.
+            if(expired && !quotaCycle.Busy && quotaCycle.Interval>0 && (jumped || checkedAt==null && !quotaCycle.Failed))
+            {
+                ReloadQuota(true);
+                return;
+            }
+            if(expired && !quotaCycle.Busy)
+            {
+                FinishReset(utc);
+                DrawQuotas();
+            }
+            if(quotaCycle.Due<=utc || ((expired || jumped) && quotaCycle.Interval>0))
+                ReloadQuota(expired || jumped);
         }
         void QuotaSettingsChanged()
         {
@@ -107,6 +174,7 @@ namespace Daymark
         void StopQuota()
         {
             if (quotaStop.IsCancellationRequested) return;
+            monitoring=false;
             quotaCycle.Stop();
             quotaStop.Cancel();
             quotaStop.Dispose();
@@ -122,11 +190,19 @@ namespace Daymark
             catch(Exception ex) { quotaError=ex.Message; }
             if (token.IsCancellationRequested) return;
             quotaCycle.Finish(DateTime.UtcNow,result!=null);
+            if(result==null && data.PendingResetUtcTicks>0 && data.PendingResetUtcTicks<=DateTime.UtcNow.Ticks)
+                FinishReset(DateTime.UtcNow);
             if (result!=null)
             {
                 quotas=result;
                 checkedAt=DateTime.Now;
                 quotaError=null;
+                var utc=checkedAt.Value.ToUniversalTime();
+                // A request crossing the deadline can already contain the next window.
+                if(data.PendingResetUtcTicks>0 && data.PendingResetUtcTicks<=utc.Ticks &&
+                    !result.Any(q=>q.Minutes==300 && q.Reset>checkedAt.Value))
+                    FinishReset(utc);
+                if(FiveHourReset.Observe(data,result,utc)) SaveReset();
                 var alerts=quotaCycle.NewAlerts(quotas,checkedAt.Value);
                 if (alerts.Count>0) Notify("日序 · Codex 额度偏低",
                     String.Join("  ·  ",alerts.Select(q=>Period(q.Minutes)+"剩余 "+q.Remaining+"%")));
@@ -170,6 +246,7 @@ namespace Daymark
             }
             var rows=Get<StackPanel>("QuotaRows");
             rows.Children.Clear();
+            resetLabel=null;
             if(quotas==null) {
                 string status=quotaCycle.Busy ? "正在通过本机 Codex 查询…" :
                     quotaCycle.Failed ? quotaError+retry : cadence+" · 点击右上角刷新";
@@ -177,6 +254,16 @@ namespace Daymark
                 detail.TextWrapping=TextWrapping.Wrap;
                 detail.Margin=new Thickness(2,3,0,1);
                 rows.Children.Add(detail);
+                long ticks=data.PendingResetUtcTicks;
+                if(ticks>now.ToUniversalTime().Ticks && ticks<=DateTime.MaxValue.Ticks)
+                {
+                    resetUtc=new DateTime(ticks,DateTimeKind.Utc);
+                    var cached=new StackPanel { Orientation=Orientation.Horizontal };
+                    cached.Children.Add(Label("5 小时 · 上次预计  ",12,muted));
+                    resetLabel=Label(FiveHourReset.Countdown(resetUtc-now.ToUniversalTime()),12,muted);
+                    cached.Children.Add(resetLabel);
+                    rows.Children.Add(cached);
+                }
                 return;
             }
             foreach(var q in quotas)
@@ -185,7 +272,7 @@ namespace Daymark
                 var period=Label(Period(q.Minutes),12,ink);
                 period.Width=54; line.Children.Add(period);
                 var color=quotaCycle.Failed || q.Reset<=now ? muted : quotaCycle.IsLow(q,now)?dangerBrush:jade;
-                var remaining=Label("剩余 "+q.Remaining+"%",12,color,true);
+                var remaining=Label(q.Reset<=now?"已到期":"剩余 "+q.Remaining+"%",12,color,true);
                 remaining.Width=71; line.Children.Add(remaining);
                 string when="重置时间未知";
                 if(q.Reset.HasValue) {
@@ -194,8 +281,15 @@ namespace Daymark
                         (reset.Date==now.Date?"今天 ":reset.Date==now.Date.AddDays(1)?"明天 ":reset.ToString("M/d "))+Time(reset)+" 重置";
                 }
                 var txt=Label(when,11.5,muted);
+                if(q.Minutes==300 && q.Reset.HasValue)
+                {
+                    resetUtc=q.Reset.Value.ToUniversalTime();
+                    resetLabel=txt;
+                    txt.ToolTip=q.Reset.Value.ToString("yyyy-MM-dd HH:mm:ss")+" 预计重置";
+                    txt.Text=FiveHourReset.Countdown(resetUtc-now.ToUniversalTime());
+                }
                 txt.TextAlignment=TextAlignment.Right;
-                txt.Width=108; DockPanel.SetDock(txt,Dock.Right); line.Children.Add(txt);
+                txt.Width=120; DockPanel.SetDock(txt,Dock.Right); line.Children.Add(txt);
                 var track=new Grid { Height=6 };
                 track.Children.Add(new Border {Background=trackBrush,CornerRadius=new CornerRadius(3)});
                 var fill=new Grid();
