@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
 using System.Text;
 using System.Threading;
 using System.Web.Script.Serialization;
@@ -28,7 +29,11 @@ namespace Daymark
 
         private static void Simulate(string test)
         {
-            Console.OutputEncoding = new UTF8Encoding(false);
+            // Redirected child processes on a CI worker need no console code page.
+            var utf8 = new UTF8Encoding(false);
+            Console.SetIn(new StreamReader(Console.OpenStandardInput(), utf8, true));
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush=true });
+            Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush=true });
             Request("initialize", 1);
             Console.Error.WriteLine(new string('x', 100000));
             Console.WriteLine(@"{""method"":""account/rateLimits/updated"",""params"":{}}");

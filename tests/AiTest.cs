@@ -30,7 +30,10 @@ namespace Daymark
         // This process stands in for the CLI. It never runs a model, shell or network request.
         private static int Simulate(string[] args)
         {
-            Console.InputEncoding = Console.OutputEncoding = new UTF8Encoding(false);
+            var utf8 = new UTF8Encoding(false);
+            Console.SetIn(new StreamReader(Console.OpenStandardInput(), utf8, true));
+            Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), utf8) { AutoFlush=true });
+            Console.SetError(new StreamWriter(Console.OpenStandardError(), utf8) { AutoFlush=true });
             string flags = String.Join(" ", args);
             string[] required = {
                 "exec --ephemeral", "--ignore-user-config", "--sandbox read-only", "--disable shell_tool",
