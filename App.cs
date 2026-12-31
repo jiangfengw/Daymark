@@ -113,6 +113,7 @@ namespace Daymark
             ConfigureEditor();
             ConfigureFocus();
             ConfigureQuota();
+            ConfigureUpdates();
             PaintChrome();
             UpdateFrame();
             Tick(now);
@@ -188,6 +189,7 @@ namespace Daymark
                 };
                 var menu = new Forms.ContextMenuStrip();
                 menu.Items.Add("打开日序",null,delegate { Restore(); });
+                trayUpdate=menu.Items.Add("检查更新",null,delegate { Restore(); UpdateAction(); });
                 menu.Items.Add("退出",null,delegate { window.Close(); });
                 tray.ContextMenuStrip=menu;
                 tray.Visible=true;
@@ -267,7 +269,7 @@ namespace Daymark
             e.Handled=true;
         }
 
-        public void Run(Application app,bool startInTray=false)
+        public void Run(Application app,bool startInTray=false,bool checkUpdates=false,string restartId=null)
         {
             var area=SystemParameters.WorkArea;
             scale=Math.Min(1,Math.Min(area.Height/view.Height, area.Width/view.Width));
@@ -281,13 +283,22 @@ namespace Daymark
             window.Left=Math.Max(area.Left,Math.Min(area.Right-window.Width,x));
             window.Top=Math.Max(area.Top,Math.Min(area.Bottom-window.Height,y));
             window.PreviewKeyDown+=Keys;
-            app.Startup+=delegate {StartQuota();};
+            app.Startup+=delegate {
+                StartQuota();
+                if(checkUpdates) window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate {
+                    if(closing) return;
+                    if(restartId!=null) UpdateInstall.Confirm(restartId);
+                    CheckUpdates();
+                }));
+            };
             window.Closing+=(s,e)=>{
+                if(updateHandoff) {e.Cancel=true;return;}
                 if(Editing && DraftChanged() && MessageBox.Show(window,"放弃未保存的内容并退出？","日序",
                    MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes)
                 { e.Cancel=true; window.Dispatcher.BeginInvoke(new Action(Restore)); return; }
                 if(planning && !CanExitPlan()) {e.Cancel=true;window.Dispatcher.BeginInvoke(new Action(Restore));return;}
                 closing=true;
+                updateStop.Cancel();
                 clock.Stop();
                 CancelGeneration(); StopQuota(); StopFocus();
                 if(window.WindowState==WindowState.Normal && (data.Left!=window.Left || data.Top!=window.Top)) {
@@ -319,18 +330,26 @@ namespace Daymark
         [STAThread]
         static void Main(string[] args)
         {
+            if(args.Length>0 && args[0]==UpdateInstall.InstallFlag) {
+                Environment.ExitCode=UpdateInstall.Apply(args);
+                return;
+            }
+            string restartId=args.Length==2 && args[0]==UpdateInstall.ReadyFlag?args[1]:null;
             bool first;
             bool startup=args.Contains("--startup");
             using(var mutex=new Mutex(true,@"Local\Daymark.Desktop.7C0C9309",out first))
             {
-                if(!first) { if(!startup) MessageBox.Show("日序已在运行，单击系统托盘里的日序图标即可打开。","日序"); return; }
+                if(!first) { if(!startup && restartId==null) MessageBox.Show("日序已在运行，单击系统托盘里的日序图标即可打开。","日序"); return; }
                 try
                 {
                     var app=new Application();
                     var store=new Store(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Daymark"));
-                    new Desk(store,store.Load(),DateTime.Now,StartupLink.Current()).Run(app,startup && args.Contains("--tray"));
+                    new Desk(store,store.Load(),DateTime.Now,StartupLink.Current()).Run(app,startup && args.Contains("--tray"),true,restartId);
                 }
-                catch(Exception ex) { MessageBox.Show("日序无法继续运行。\n"+ex.GetBaseException().Message,"日序",MessageBoxButton.OK,MessageBoxImage.Error); }
+                catch(Exception ex) {
+                    if(restartId==null) MessageBox.Show("日序无法继续运行。\n"+ex.GetBaseException().Message,"日序",MessageBoxButton.OK,MessageBoxImage.Error);
+                    Environment.ExitCode=1;
+                }
                 finally { mutex.ReleaseMutex(); }
             }
         }

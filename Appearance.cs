@@ -64,6 +64,7 @@ namespace Daymark
             Get<Button>("FocusPill").Foreground=onJade;
             Get<Button>("FocusPill").FontSize=12;
             Get<Border>("PlanCard").Background=surface;
+            PaintUpdate();
             UpdateFrame();
         }
 
@@ -73,6 +74,7 @@ namespace Daymark
             string text=FocusSummary();
             pill.Visibility=Show(!String.IsNullOrEmpty(text));
             pill.Content=text;
+            UpdatePillVisibility();
         }
         void ToggleOptions()
         {
@@ -219,6 +221,12 @@ namespace Daymark
             else
                 startupRow.Children.Add(OptionsRow(new[]{"关闭","显示小窗","收进托盘"},new[]{0,1,2},draftLogin,v=>draftLogin=v));
             contents.Children.Add(startupRow);
+            updateControl=ActionButton(null,"检查更新",UpdateAction,158,35);
+            updateControl.HorizontalAlignment=HorizontalAlignment.Left;
+            updateControl.VerticalAlignment=VerticalAlignment.Bottom;
+            updateControl.Margin=new Thickness(18,0,0,20);
+            host.Children.Add(updateControl);
+            PaintUpdate();
             var buttons=new StackPanel{Orientation=Orientation.Horizontal,VerticalAlignment=VerticalAlignment.Bottom,
                 HorizontalAlignment=HorizontalAlignment.Right, Margin=new Thickness(0,0,24,19)};
             buttons.Children.Add(ActionButton(Label("取消",14,muted),"取消调整  Esc",CancelOptions,72,36));

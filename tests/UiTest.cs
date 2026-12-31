@@ -124,6 +124,15 @@ namespace Daymark
             Check(login.Read()==1,"startup preference saved in isolated test directory");
             ToggleOptions(); PreviewPalette(2,true);
             Render("night-settings");
+            Check(updateControl.ActualWidth>0 && updateControl.IsEnabled && updatePill.Visibility==Visibility.Collapsed,"manual update check available");
+            available=new UpdateRelease(new Version(2,3,4),new string('a',64),100);
+            PaintUpdate();
+            Render("update-ready");
+            Check(updatePill.IsVisible || updatePill.Visibility==Visibility.Visible,"update available in header");
+            Check(((TextBlock)updateControl.Content).Text.Contains("2.3.4"),"settings show new version");
+            downloading=true;PaintUpdate();
+            Check(!updateControl.IsEnabled && !updatePill.IsEnabled,"block duplicate update");
+            downloading=false; available=null; PaintUpdate();
             draftLogin=2;
             CancelOptions();
             Check(login.Read()==1,"cancel leaves login shortcut unchanged");
